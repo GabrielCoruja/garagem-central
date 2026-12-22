@@ -62,6 +62,7 @@ services:
       DB_HOST: mysql
       DB_USER: locadora
       DB_PASSWORD: locadora
+      DB_ALLOW_PUBLIC_KEY: "true" # a rede é só do Docker, sem TLS
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
   locadora-tela:
     build: ${LOCADORA:-https://github.com/GabrielCoruja/garagem-locadora.git#main}:frontend
