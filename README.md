@@ -1,6 +1,6 @@
 # 🦉 Garagem Coruja
 
-[![CI](https://github.com/GabrielCoruja/GabrielCoruja.github.io/actions/workflows/central.yml/badge.svg)](https://github.com/GabrielCoruja/GabrielCoruja.github.io/actions/workflows/central.yml)
+[![CI](https://github.com/GabrielCoruja/garagem-central/actions/workflows/ci.yml/badge.svg)](https://github.com/GabrielCoruja/garagem-central/actions/workflows/ci.yml)
 ![RabbitMQ](https://img.shields.io/badge/RabbitMQ_4-FF6600?style=flat-square&logo=rabbitmq&logoColor=white)
 ![CloudEvents](https://img.shields.io/badge/CloudEvents_1.0-1A6BFF?style=flat-square)
 ![AsyncAPI](https://img.shields.io/badge/AsyncAPI_3-4F2CB3?style=flat-square&logo=asyncapi&logoColor=white)
@@ -89,8 +89,8 @@ O contrato de cada uma está em [`contratos/eventos.schema.json`](contratos/even
 Só precisa do Docker. Não é preciso clonar os outros repositórios.
 
 ```sh
-git clone https://github.com/GabrielCoruja/GabrielCoruja.github.io.git
-cd GabrielCoruja.github.io/garagem-central
+git clone https://github.com/GabrielCoruja/garagem-central.git
+cd garagem-central
 docker compose up --build
 ```
 
@@ -138,7 +138,7 @@ O segundo comando usa os quatro sistemas, os dois bancos e o RabbitMQ de verdade
 8. Um recado estragado falha três vezes e vai para a fila de erros, sem segurar os outros.
 9. As telas abrem com o endereço da API de verdade.
 
-## O que há nesta pasta
+## O que há neste repositório
 
 ```
 contratos/       # o formato das mensagens
