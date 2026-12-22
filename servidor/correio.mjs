@@ -1,14 +1,16 @@
 /* A central ligada no RabbitMQ: escuta tudo, pergunta o tamanho das filas e cuida da fila de erros. */
 import { randomUUID } from 'node:crypto';
 import amqp from 'amqplib';
-import { CONSUMERS, DEAD, declareGarage, EVENTS, RETRY } from './topologia.mjs';
+import { CENTRAL, CONSUMERS, DEAD, declareGarage, EVENTS, RETRY } from './topologia.mjs';
+
+const UNSAVED = 1000; // recados que a central aceita sem ter gravado. O resto espera no RabbitMQ
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const attemptsOf = ({ headers = {} }, name) => headers['x-death']?.find(({ queue }) => queue === `${name}.inbox`)?.count ?? 0;
 
 export class Mail {
-  constructor(url, journal, onChange) {
-    Object.assign(this, { url, journal, onChange, channel: null });
+  constructor(url, { journal, history, onChange }) {
+    Object.assign(this, { url, journal, history, onChange, channel: null });
   }
 
   /** Conecta, e volta a conectar sempre que o RabbitMQ cair. */
@@ -33,18 +35,22 @@ export class Mail {
   async open() {
     await declareGarage(this.channel);
     for (const name of Object.keys(CONSUMERS)) await this.readDead(name);
-    const { queue } = await this.channel.assertQueue('', { exclusive: true, autoDelete: true });
-    await this.channel.bindQueue(queue, EVENTS, '#');
-    for (const name of Object.keys(CONSUMERS)) {
-      await this.channel.bindQueue(queue, RETRY, name);
-      await this.channel.bindQueue(queue, DEAD, name);
-    }
-    await this.channel.consume(queue, (message) => message && this.receive(message), { noAck: true });
+    const { channel } = this;
+    await channel.prefetch(UNSAVED);
+    await channel.consume(CENTRAL, (message) => message && this.keep(channel, message));
+  }
+
+  /** O painel mostra o recado na hora. A confirmação espera ele estar no histórico: se algo cair antes, o RabbitMQ entrega de novo. */
+  async keep(channel, message) {
+    this.receive(message);
+    await this.history.saved();
+    try { channel.ack(message); } catch { /* o canal caiu, e o recado volta para a fila */ }
   }
 
   receive({ content, fields: { exchange, routingKey }, properties }) {
     let envelope;
     try { envelope = JSON.parse(content.toString()); } catch { return; }
+    if (!envelope?.id) return; // sem número não há como acompanhar
     if (exchange === EVENTS) this.journal.publish(envelope);
     if (exchange === RETRY) this.journal.reject(routingKey, envelope.id, attemptsOf(properties, routingKey));
     if (exchange === DEAD) this.journal.bury(routingKey, envelope, attemptsOf(properties, routingKey) + 1, properties.headers?.['x-error']);

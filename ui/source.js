@@ -43,6 +43,12 @@ async function liveSource() {
     demo: false,
     snapshot: () => state,
     subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
+    /** Conversas mais antigas do que as do snapshot. A demonstração não tem isto: tudo o que ela lembra já está lá. */
+    history: async (from) => {
+      const response = await fetch(`${api}history?${new URLSearchParams(from)}`);
+      if (!response.ok) throw new Error(`A central respondeu ${response.status}`);
+      return response.json();
+    },
     retryDead: (name) => post(`dead/${name}/retry`),
     dropDead: (name) => post(`dead/${name}/drop`),
     sendBrokenMessage: () => post('broken'),

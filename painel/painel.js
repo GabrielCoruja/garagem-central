@@ -6,6 +6,7 @@ import { describe, statusName, SYSTEM_NAME } from '../ui/describe.js';
 import { repository } from '../ui/repositories.js';
 import { config, isDemo, links, openSource } from '../ui/source.js';
 import { createAsk, Impossible, SCENES } from './cenas.js';
+import { startedAt, Stories } from './conversas.js';
 import { openOwl } from './coruja.js';
 import { Tubes } from './tubos.js';
 
@@ -18,13 +19,12 @@ const TALK = {
   store: ['A Loja', 'voltou', 'saiu do ar', 'a Loja ligar'], meets: ['Os Encontros', 'voltaram', 'saíram do ar', 'os Encontros ligarem'],
 };
 const SYSTEMS = Object.keys(SYSTEM_NAME);
-const STORIES = 8;
 const $ = (selector, root = document) => root.querySelector(selector);
 const map = $('.map');
 const news = $('.news');
+const older = $('.older');
 const escape = (text) => String(text).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 const two = (value) => String(Math.min(value, 99)).padStart(2, '0');
-const clock = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 // ---------- Cartões ----------
 map.insertAdjacentHTML('beforeend', SYSTEMS.map((name) => `
@@ -119,7 +119,7 @@ function storyHtml(messages) {
       <button type="button" aria-expanded="${open.has(message.id)}" data-message="${message.id}">
         <span class="step__way">${SYSTEM_NAME[message.from]}${target ? ` <span aria-hidden="true">›</span><span class="so-leitor"> para </span> ${target}` : ''}</span>
         <span class="step__text"><strong>${escape(title)}</strong> ${escape(text)}</span>
-        <span class="step__when">${i === 0 ? clock.format(new Date(start)) : seconds(Date.parse(message.time) - start)}</span>
+        <span class="step__when">${i === 0 ? startedAt(new Date(start)) : seconds(Date.parse(message.time) - start)}</span>
         <span class="step__state">${words}</span>
       </button>
       ${open.has(message.id) ? `<pre class="console" tabindex="0" aria-label="Mensagem completa">${color(envelope(message))}</pre>${message.to[0]?.error ? `<p class="step__error">Erro ao ler: ${escape(message.to[0].error)}</p>` : ''}` : ''}
@@ -127,12 +127,12 @@ function storyHtml(messages) {
   }).join('');
 }
 
+let stories = new Stories();
 const drawn = new Map(); // texto que cada conversa já tem na tela
-function drawStories(state) {
-  const groups = new Map();
-  state.messages.forEach((message) => groups.set(message.correlationid, [...(groups.get(message.correlationid) ?? []), message]));
-  const latest = [...groups.entries()].slice(-STORIES).reverse();
+function drawStories() {
+  const latest = stories.shown;
   const list = $('.stories');
+  older.hidden = !stories.hasMore;
   $('.stories__none').hidden = latest.length > 0;
   const wanted = new Set(latest.map(([id]) => id));
   [...list.children].forEach((node) => { if (!wanted.has(node.dataset.story)) { node.remove(); drawn.delete(node.dataset.story); } });
@@ -153,12 +153,28 @@ function drawStories(state) {
   });
 }
 
-let last = null;
 $('.stories').addEventListener('click', ({ target }) => {
   const id = target.closest('[data-message]')?.dataset.message;
   if (!id) return;
   if (!open.delete(id)) open.add(id);
-  drawStories(last);
+  drawStories();
+});
+
+older.addEventListener('click', async () => {
+  const seen = new Set(stories.shown.map(([id]) => id));
+  const note = $('.older__note');
+  older.disabled = true;
+  note.textContent = '';
+  try {
+    await stories.showMore();
+    drawStories();
+    const [, messages] = stories.shown.find(([id]) => !seen.has(id)) ?? [];
+    if (messages) $(`[data-message="${messages[0].id}"]`)?.focus({ preventScroll: true });
+  } catch {
+    note.textContent = 'O histórico não respondeu. As conversas novas continuam aparecendo aqui.';
+  } finally {
+    older.disabled = false;
+  }
 });
 
 // ---------- Fila de erros ----------
@@ -183,19 +199,25 @@ const say = (text, bad = false) => { news.textContent = text; news.classList.tog
 
 async function start() {
   const source = await openSource();
+  stories = new Stories(source.history);
   const request = isDemo ? source.request : (system, path, options) => fetch(config.apis[system] + path, options);
   const ask = createAsk(request);
   document.querySelectorAll('.only-demo').forEach((node) => { node.hidden = !isDemo; });
 
+  let last = null;
   const paint = (opening = false) => {
-    last = source.snapshot();
+    const state = source.snapshot();
+    if (last && state.createdAt !== last.createdAt) stories.clear(); // a demonstração recomeçou, aqui ou em outra aba
+    last = state;
+    stories.add(last.messages);
     drawStations(last);
     drawMessages(last, opening);
-    drawStories(last);
+    drawStories();
     drawErrors(last);
   };
   paint(true);
   source.subscribe(() => paint());
+  stories.lookAhead().catch(() => undefined).then(drawStories); // sem resposta, o botão fica para tentar de novo
 
   const act = {
     ...Object.fromEntries(Object.entries(SCENES).map(([name, scene]) => [name, () => scene(ask)])),

@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/GabrielCoruja/garagem-central/actions/workflows/ci.yml/badge.svg)](https://github.com/GabrielCoruja/garagem-central/actions/workflows/ci.yml)
 ![RabbitMQ](https://img.shields.io/badge/RabbitMQ_4-FF6600?style=flat-square&logo=rabbitmq&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB_9-47A248?style=flat-square&logo=mongodb&logoColor=white)
 ![CloudEvents](https://img.shields.io/badge/CloudEvents_1.0-1A6BFF?style=flat-square)
 ![AsyncAPI](https://img.shields.io/badge/AsyncAPI_3-4F2CB3?style=flat-square&logo=asyncapi&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white)
@@ -84,6 +85,35 @@ O contrato de cada uma está em [`contratos/eventos.schema.json`](contratos/even
 - **Três tentativas.** Uma mensagem que falha espera cinco segundos em `<sistema>.retry` e volta para o fim da fila. Depois da terceira, vai para `<sistema>.dead`, de onde pode ser reenviada ou descartada.
 - **Conversas com começo e fim.** Toda resposta leva o `correlationid` de quem a causou. É assim que a central junta os recados de uma mesma compra.
 
+## O histórico
+
+A central guarda no MongoDB tudo o que os sistemas disseram um ao outro. Cada conversa é um documento, com todos os recados dentro:
+
+```js
+{
+  _id: '7b40249a…',                                // o correlationid, igual em todos os recados da conversa
+  startedAt: ISODate('2026-12-22T22:25:37.994Z'),
+  messages: [
+    { id: '7b40249a…', type: 'order.created', from: 'store', data: { orderId: '…', items: [ … ] },
+      to: [{ name: 'workshop', status: 'done', attempts: 1, at: '…' }], … },
+    { id: '30d5ef86…', type: 'stock.reserved', from: 'workshop', data: { orderId: '…', items: [ … ] },
+      to: [{ name: 'store', status: 'done', attempts: 1, at: '…' }], … },
+  ],
+}
+```
+
+- **Por que documentos.** Os recados de uma conversa são sempre lidos juntos, e cada um dos treze tipos tem os próprios campos. Assim a conversa inteira sai em uma leitura, e um tipo novo de recado entra sem mudar o banco.
+- **Gravar duas vezes dá no mesmo que gravar uma.** Um recado que já está na conversa é trocado no lugar, em uma operação só. Por isso ele pode chegar repetido.
+- **Com a central desligada**, os recados esperam na fila dela, `central.inbox`. Ela só confirma o recebimento de um recado depois de gravá-lo.
+- **Com o MongoDB desligado**, o painel continua ao vivo. O que passou é gravado quando ele volta.
+- **Páginas que não escorregam.** `GET /api/history?before=<data>&id=<conversa>` devolve as oito conversas que começaram antes daquela. As novas não empurram as antigas de uma página para outra.
+
+As regras estão em [`servidor/historico.mjs`](servidor/historico.mjs). Para ver a última conversa como ela fica no banco:
+
+```sh
+docker compose exec mongo mongosh "mongodb://central:central@localhost/central" --eval "db.stories.find().sort({ startedAt: -1 }).limit(1)"
+```
+
 ## Rodar tudo na sua máquina
 
 Só precisa do Docker. Não é preciso clonar os outros repositórios.
@@ -122,11 +152,13 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 
 ```sh
 npm ci
-npm test                    # contratos, demonstração, desafios e diário da central
+npm test                    # contratos, demonstração, desafios, painel e servidor da central
 npm run test:ponta-a-ponta  # com a garagem no ar
 ```
 
-O segundo comando usa os quatro sistemas, os dois bancos e o RabbitMQ de verdade. O GitHub Actions faz o mesmo a cada mudança e uma vez por semana. São nove cenas:
+A gravação do histórico é testada em um MongoDB de verdade. Sem um por perto, esses testes são pulados. Com um, use `MONGO_URL=mongodb://localhost:27017 npm test`.
+
+O último comando usa os quatro sistemas, os três bancos e o RabbitMQ de verdade. O GitHub Actions faz tudo isso a cada mudança e uma vez por semana. São onze cenas:
 
 1. Os quatro sistemas sobem e a central enxerga todos.
 2. A Loja vende, a Oficina separa a peça e a vitrine mostra o estoque novo.
@@ -136,7 +168,9 @@ O segundo comando usa os quatro sistemas, os dois bancos e o RabbitMQ de verdade
 6. Com a Oficina desligada, a Loja vende. O pedido anda quando ela volta.
 7. Com o RabbitMQ desligado, o pedido espera no banco da Loja e segue depois.
 8. Um recado estragado falha três vezes e vai para a fila de erros, sem segurar os outros.
-9. As telas abrem com o endereço da API de verdade.
+9. Com a central desligada, os sistemas continuam vendendo. Na volta, ela põe no histórico o que não viu.
+10. Com o MongoDB desligado, o painel segue ao vivo, e o histórico recebe tudo depois.
+11. As telas abrem com o endereço da API de verdade.
 
 ## O que há neste repositório
 
@@ -146,13 +180,13 @@ demo/            # os quatro back-ends e a fila, simulados no navegador
 ui/              # a barra, o correio e a faixa do desafio, que aparecem nos quatro sistemas
 painel/          # a tela da central
 lado-a-lado/     # dois sistemas na mesma janela
-servidor/        # acompanha o RabbitMQ e entrega o painel no Docker
+servidor/        # acompanha o RabbitMQ, guarda o histórico e entrega o painel no Docker
 docker/          # um banco e um usuário para cada sistema
 pecas/           # os desenhos das peças
 testes/
 ```
 
-A central só escuta. Ela recebe uma cópia dos recados e nunca fica no caminho: se ela cair, os quatro sistemas continuam conversando.
+A central só escuta. Ela recebe uma cópia dos recados e nunca fica no caminho: se ela cair, os quatro sistemas continuam conversando. Na volta, ela lê o que passou.
 
 ## Licença
 

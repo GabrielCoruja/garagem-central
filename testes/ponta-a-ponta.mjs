@@ -4,6 +4,7 @@
 */
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { missing } from './imports.mjs';
 
 const API = { rental: 'http://localhost:3001', workshop: 'http://localhost:3002', store: 'http://localhost:3003', meets: 'http://localhost:3004', central: 'http://localhost:3000' };
 const files = process.env.COMPOSE_FILE ? [] : ['-f', 'docker-compose.yml'];
@@ -35,7 +36,11 @@ const customer = { name: 'Bia Rocha', email: 'bia@email.com', cep: '30110-000', 
 const buy = (sku, quantity = 1) => call('store', '/orders', { json: { items: [{ sku, quantity }], couponCode: null, customer } });
 const orderIs = (id, status) => async () => (await call('store', `/orders/${id}`)).status === status;
 const stockOf = async (sku) => (await call('store', '/products')).find((product) => product.sku === sku).available;
-const story = async (id) => (await state()).messages.filter((message) => message.data?.orderId === id || message.data?.registrationId === id);
+const about = (id, messages) => messages.filter(({ data }) => data?.orderId === id || data?.registrationId === id);
+const story = async (id) => about(id, (await state()).messages);
+/** O que o histórico guardou sobre um pedido recente. */
+const kept = async (id) => about(id, (await call('central', `/api/history?before=${new Date(Date.now() + 60_000).toISOString()}`)).messages);
+const whole = (id) => async () => { const all = await kept(id); return all.length === 2 && all.every(({ to }) => to[0].status === 'done'); };
 
 const scenes = {
   async 'os quatro sistemas no ar, e a central vendo todos'() {
@@ -122,6 +127,29 @@ const scenes = {
     assert.equal((await state()).dead.workshop.length, 0);
   },
 
+  async 'central desligada: as conversas que ela não viu entram no histórico quando ela volta'() {
+    const before = await buy('KEY-OWL');
+    await until('a primeira conversa entrar no histórico', whole(before.id));
+    compose('stop', 'central');
+    const order = await buy('KEY-OWL');
+    await until('o pedido ser confirmado sem a central', orderIs(order.id, 'CONFIRMED'));
+    compose('start', 'central');
+    await until('a conversa que ela não viu entrar no histórico', whole(order.id), 90);
+    assert.ok(await whole(before.id)(), 'o que já estava guardado continua lá');
+    assert.equal((await story(before.id)).length, 2, 'e volta para o painel');
+  },
+
+  async 'MongoDB desligado: o painel segue ao vivo, e o histórico recebe tudo quando ele volta'() {
+    compose('stop', 'mongo');
+    const order = await buy('KEY-OWL');
+    await until('o pedido ser confirmado', orderIs(order.id, 'CONFIRMED'));
+    await until('o painel mostrar a conversa inteira', async () => (await story(order.id)).length === 2);
+    await assert.rejects(kept(order.id), { status: 503 });
+    await until('a central contar que está sem histórico', async () => { const { status, history } = await call('central', '/health'); return status === 'UP' && history === 'DOWN'; });
+    compose('start', 'mongo');
+    await until('a conversa entrar no histórico', whole(order.id), 90);
+  },
+
   async 'as telas abrem com o endereço da API de verdade'() {
     for (const port of [8081, 8082, 8083, 8084]) {
       const config = await (await fetch(`http://localhost:${port}/config.js`)).text();
@@ -129,6 +157,7 @@ const scenes = {
       assert.match(await (await fetch(`http://localhost:${port}/`)).text(), /garage-bar/);
     }
     assert.match(await (await fetch(`${API.central}/`)).text(), /recado a recado/);
+    assert.deepEqual((await missing(`${API.central}/`)).lost, []);
     assert.match((await fetch(`${API.central}/garagem-loja/`)).url, /:8083/);
   },
 };

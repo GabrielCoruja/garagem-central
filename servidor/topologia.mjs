@@ -13,18 +13,24 @@ export const EVENTS = 'garage.events';
 export const RETRY = 'garage.retry';
 export const DEAD = 'garage.dead';
 export const RETRY_DELAY_MS = 5000;
+/** A fila da própria central. O que passa enquanto ela está desligada espera aqui e entra no histórico depois. */
+export const CENTRAL = 'central.inbox';
 
 export async function declareGarage(channel) {
   const durable = { durable: true };
   await channel.assertExchange(EVENTS, 'topic', durable);
   await channel.assertExchange(RETRY, 'direct', durable);
   await channel.assertExchange(DEAD, 'direct', durable);
+  await channel.assertQueue(CENTRAL, durable);
+  await channel.bindQueue(CENTRAL, EVENTS, '#');
   for (const [name, types] of Object.entries(CONSUMERS)) {
     await channel.assertQueue(`${name}.inbox`, { ...durable, deadLetterExchange: RETRY, deadLetterRoutingKey: name });
     await channel.assertQueue(`${name}.retry`, { ...durable, messageTtl: RETRY_DELAY_MS, deadLetterExchange: '', deadLetterRoutingKey: `${name}.inbox` });
     await channel.assertQueue(`${name}.dead`, durable);
     await channel.bindQueue(`${name}.retry`, RETRY, name);
     await channel.bindQueue(`${name}.dead`, DEAD, name);
+    await channel.bindQueue(CENTRAL, RETRY, name);
+    await channel.bindQueue(CENTRAL, DEAD, name);
     for (const type of types) await channel.bindQueue(`${name}.inbox`, EVENTS, type);
   }
 }

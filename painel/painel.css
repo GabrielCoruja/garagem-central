@@ -82,6 +82,9 @@
   [data-status="dead"] .step__state { color: var(--led-vermelho); }
   [data-status="alone"] .step__state, [data-status="dropped"] .step__state { color: #93a3d6; }
   .story .console { margin: 0 14px 14px; border-radius: 12px; background: #000; max-height: 420px; }
+  .older { margin-top: 18px; }
+  .older[hidden] { display: none; }
+  .older__note:not(:empty) { margin-top: 12px; color: var(--vermelho); }
   .step__error { margin: 0 18px 16px; color: var(--led-vermelho); font-size: .9375rem; }
 
   aside { display: grid; gap: 34px; }

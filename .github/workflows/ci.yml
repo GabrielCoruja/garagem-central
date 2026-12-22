@@ -11,8 +11,14 @@ on:
 
 jobs:
   rules:
-    name: Contratos, demonstração e diário
+    name: Contratos, demonstração, diário e histórico
     runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:9
+        ports: ["27017:27017"]
+    env:
+      MONGO_URL: mongodb://localhost:27017
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -33,8 +39,8 @@ jobs:
           node-version: 24
       - name: Subir a garagem inteira
         run: docker compose up --build --detach
-      - name: Nove cenas com tudo de verdade
+      - name: Onze cenas com tudo de verdade
         run: node testes/ponta-a-ponta.mjs
       - name: O que cada sistema escreveu
         if: failure()
-        run: docker compose ps --all; docker compose logs --tail 60 central locadora-api oficina-api loja-api encontros-api
+        run: docker compose ps --all; docker compose logs --tail 60 central mongo locadora-api oficina-api loja-api encontros-api

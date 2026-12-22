@@ -10,9 +10,11 @@ import { CONSUMERS, RETRY_DELAY_MS } from './topologia.mjs';
 const OPEN = new Set(['flying', 'retrying']);
 
 export class Journal {
-  constructor({ keep = 80, clock = Date.now } = {}) {
+  /** onMessage recebe cada recado que mudou. É por ele que o histórico sabe o que gravar. */
+  constructor({ keep = 80, clock = Date.now, onMessage = () => undefined } = {}) {
     this.keep = keep;
     this.clock = clock;
+    this.onMessage = onMessage;
     this.messages = [];
     this.power = Object.fromEntries(Object.keys(CONSUMERS).map((name) => [name, false]));
     this.ready = Object.fromEntries(Object.keys(CONSUMERS).map((name) => [name, 0]));
@@ -22,12 +24,31 @@ export class Journal {
   publish(envelope) {
     if (this.messages.some(({ id }) => id === envelope.id)) return;
     const readers = Object.keys(CONSUMERS).filter((name) => CONSUMERS[name].includes(envelope.type));
-    this.messages.push({
+    const message = {
       ...envelope,
+      time: Number.isNaN(Date.parse(envelope.time)) ? this.now() : envelope.time,
       correlationid: envelope.correlationid ?? envelope.id,
-      from: envelope.source?.split('/').at(-1),
+      from: envelope.source?.split?.('/').at(-1),
       to: readers.map((name) => ({ name, status: 'flying', attempts: 0, at: null, queuedAt: this.clock() })),
-    });
+    };
+    this.messages.push(message);
+    this.onMessage(message);
+    this.trim();
+  }
+
+  /** Devolve ao diário o que o histórico guardou. O que já chegou pelo RabbitMQ é mais novo e fica como está. */
+  restore(messages) {
+    const known = new Set(this.messages.map(({ id }) => id));
+    // O recado que esperava outra tentativa ainda pode estar fora da fila: só depois do prazo a falta dele quer dizer entregue.
+    const queuedAt = (status) => (status === 'retrying' ? this.clock() + RETRY_DELAY_MS : 0);
+    const stored = messages.filter(({ id }) => !known.has(id))
+      .map((message) => ({ ...message, to: message.to.map((target) => ({ ...target, queuedAt: queuedAt(target.status) })) }));
+    this.messages = [...stored, ...this.messages].sort((a, b) => Date.parse(a.time) - Date.parse(b.time) || 0);
+    this.trim();
+  }
+
+  /** Esquece os recados mais antigos, menos os que ainda não terminaram. */
+  trim() {
     while (this.messages.length > this.keep) {
       const old = this.messages.findIndex(({ to }) => !to.some(({ status }) => OPEN.has(status) || status === 'dead'));
       if (old < 0) break;
@@ -35,36 +56,40 @@ export class Journal {
     }
   }
 
-  target(name, id) { return this.messages.find((message) => message.id === id)?.to.find((target) => target.name === name); }
+  /** Muda a situação de um recado para um dos sistemas. */
+  change(name, id, news) {
+    const message = this.messages.find((item) => item.id === id);
+    const target = message?.to.find((item) => item.name === name);
+    if (!target) return;
+    Object.assign(target, news);
+    this.onMessage(message);
+  }
 
   /** O sistema recusou: o recado espera e volta para a fila dele. */
   reject(name, id, attempts) {
-    const target = this.target(name, id);
-    if (target) Object.assign(target, { status: 'retrying', attempts, at: this.now(), queuedAt: this.clock() + RETRY_DELAY_MS });
+    this.change(name, id, { status: 'retrying', attempts, at: this.now(), queuedAt: this.clock() + RETRY_DELAY_MS });
   }
 
   /** O sistema desistiu: o recado está na fila de erros. */
   bury(name, envelope, attempts, error) {
     this.publish(envelope);
-    const target = this.target(name, envelope.id);
-    if (target) Object.assign(target, { status: 'dead', attempts, error, at: this.now() });
+    this.change(name, envelope.id, { status: 'dead', attempts, error, at: this.now() });
   }
 
   /** Resposta do RabbitMQ sobre uma fila. `askedAt` é quando a pergunta saiu: o que chegou depois não conta. */
   depth(name, { ready, consumers, askedAt }) {
     this.power[name] = consumers > 0;
     this.ready[name] = ready;
-    const waiting = this.messages.flatMap(({ to }) => to.filter((target) => target.name === name && OPEN.has(target.status) && target.queuedAt <= askedAt))
+    const waiting = this.messages.flatMap(({ id, to }) => to.filter((target) => target.name === name && OPEN.has(target.status) && target.queuedAt <= askedAt).map((target) => ({ id, ...target })))
       .sort((a, b) => a.queuedAt - b.queuedAt);
-    waiting.slice(0, Math.max(0, waiting.length - ready)).forEach((target) => {
-      Object.assign(target, { status: 'done', attempts: target.attempts + 1, at: this.now() });
-      delete target.error;
+    waiting.slice(0, Math.max(0, waiting.length - ready)).forEach(({ id, attempts }) => {
+      this.change(name, id, { status: 'done', attempts: attempts + 1, at: this.now(), error: undefined });
     });
   }
 
-  retry(name) { this.dead(name).forEach((target) => Object.assign(target, { status: 'flying', attempts: 0, queuedAt: this.clock() })); }
-  drop(name) { this.dead(name).forEach((target) => { target.status = 'dropped'; }); }
-  dead(name) { return this.messages.flatMap(({ to }) => to.filter((target) => target.name === name && target.status === 'dead')); }
+  retry(name) { this.dead(name).forEach((id) => this.change(name, id, { status: 'flying', attempts: 0, queuedAt: this.clock() })); }
+  drop(name) { this.dead(name).forEach((id) => this.change(name, id, { status: 'dropped' })); }
+  dead(name) { return this.messages.filter(({ to }) => to.some((target) => target.name === name && target.status === 'dead')).map(({ id }) => id); }
 
   /** Enquanto houver recado no caminho vale perguntar mais vezes. */
   get busy() { return this.messages.some(({ to }) => to.some(({ status }) => OPEN.has(status))); }

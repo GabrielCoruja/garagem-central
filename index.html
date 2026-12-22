@@ -42,6 +42,8 @@
           </div>
           <ol class="stories"></ol>
           <p class="stories__none">Nada ainda. Use um dos botões da coruja, ou abra um sistema e trabalhe nele.</p>
+          <button type="button" class="older botao botao--vidro" hidden>Mostrar conversas mais antigas</button>
+          <p class="older__note" role="status"></p>
         </section>
         <aside>
           <section class="errors tela" aria-labelledby="errors-title">
@@ -56,6 +58,7 @@
               <div><dt>Fila de cada um</dt><dd>Com o sistema desligado, os recados esperam no RabbitMQ, em ordem.</dd></div>
               <div><dt>Sem repetição</dt><dd>Quem recebe anota o número do recado. A segunda cópia é ignorada.</dd></div>
               <div><dt>Três tentativas</dt><dd>Falhou, espera cinco segundos e tenta de novo. Depois da terceira, vai para a fila de erros, sem travar os outros.</dd></div>
+              <div><dt>Histórico</dt><dd>Cada conversa fica guardada inteira, como um documento no MongoDB. Se a central desligar, os recados esperam na fila dela e entram no histórico quando ela voltar.</dd></div>
             </dl>
             <p><a class="side-link" href="./lado-a-lado/">Abrir dois sistemas lado a lado</a></p>
             <p class="only-demo"><button type="button" class="link" data-act="reset">Recomeçar a demonstração do zero</button></p>
@@ -64,7 +67,7 @@
       </div>
 
       <footer class="foot">
-        <p>Painel em JavaScript puro, servidor em Node.js, RabbitMQ e Docker. <a href="https://github.com/GabrielCoruja/garagem-central">Código no GitHub</a></p>
+        <p>Painel em JavaScript puro, servidor em Node.js, RabbitMQ, MongoDB e Docker. <a href="https://github.com/GabrielCoruja/garagem-central">Código no GitHub</a></p>
         <p>Um projeto de <a href="https://gabrielcoruja.github.io/">Gabriel Dalseco</a></p>
       </footer>
     </main>

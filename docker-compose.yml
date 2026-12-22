@@ -1,4 +1,4 @@
-# A garagem inteira: RabbitMQ, central e os quatro sistemas, cada um montado a partir do próprio repositório.
+# A garagem inteira: RabbitMQ, bancos, central e os quatro sistemas, cada um montado a partir do próprio repositório.
 #   docker compose up --build
 # Central em http://localhost:3000. Painel do RabbitMQ em http://localhost:15672 (guest, guest).
 # Para usar pastas da sua máquina no lugar do GitHub: docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
@@ -29,8 +29,18 @@ services:
     ports: ["3000:3000"]
     environment:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      MONGO_URL: mongodb://central:central@mongo:27017/central
     depends_on:
       rabbitmq: { condition: service_healthy }
+      mongo: { condition: service_started } # só o histórico precisa dele: a central sobe e tenta de novo até ele responder
+
+  # O histórico das conversas entre os sistemas
+  mongo:
+    image: mongo:9
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: password
+    volumes: ["mongo:/data/db", "./docker/mongo.js:/docker-entrypoint-initdb.d/central.js:ro"]
 
   mysql:
     image: mysql:8.4
@@ -124,5 +134,6 @@ services:
 
 volumes:
   rabbitmq:
+  mongo:
   mysql:
   postgres:
