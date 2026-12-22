@@ -1,9 +1,6 @@
-/*
-  Onde fica o código de cada sistema no GitHub.
-  Os quatro repositórios já existiam antes da garagem e guardam os nomes de antes. A central mora no repositório do portfólio.
-*/
+/* Onde fica o código de cada sistema no GitHub. A central mora no repositório do portfólio. */
 const GITHUB = 'https://github.com/GabrielCoruja/';
-const REPOSITORIES = { rental: 'drive-rental-control', workshop: 'java-spring-ecommerce-api', store: 'shopping_cart', meets: 'cultural-events' };
+const REPOSITORIES = { rental: 'garagem-locadora', workshop: 'garagem-oficina', store: 'garagem-loja', meets: 'garagem-encontros' };
 const HOME = 'GabrielCoruja.github.io';
 
 /** A página do sistema no GitHub. Sem nome conhecido, a da central. */

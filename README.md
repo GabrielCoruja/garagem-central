@@ -41,10 +41,10 @@ Os textos e o juiz de cada um ficam em [`ui/dares.js`](ui/dares.js), com testes 
 
 | Sistema | O que faz | Servidor | Tela | Banco |
 | :-- | :-- | :-- | :-- | :-- |
-| 🚗 [Locadora](https://github.com/GabrielCoruja/drive-rental-control) | Aluga os carros e reserva para os encontros | Node.js, Express, TypeScript | React | MySQL |
-| 🔧 [Oficina](https://github.com/GabrielCoruja/java-spring-ecommerce-api) | Revisa os carros e cuida do estoque de peças | Java, Spring Boot, Spring Security | Angular | PostgreSQL |
-| 🛒 [Loja](https://github.com/GabrielCoruja/shopping_cart) | Vende as peças | Java, Spring Boot | React, Redux | PostgreSQL |
-| 🏁 [Encontros](https://github.com/GabrielCoruja/cultural-events) | Organiza a temporada e as inscrições | Java, Spring Boot | Angular | MySQL |
+| 🚗 [Locadora](https://github.com/GabrielCoruja/garagem-locadora) | Aluga os carros e reserva para os encontros | Node.js, Express, TypeScript | React | MySQL |
+| 🔧 [Oficina](https://github.com/GabrielCoruja/garagem-oficina) | Revisa os carros e cuida do estoque de peças | Java, Spring Boot, Spring Security | Angular | PostgreSQL |
+| 🛒 [Loja](https://github.com/GabrielCoruja/garagem-loja) | Vende as peças | Java, Spring Boot | React, Redux | PostgreSQL |
+| 🏁 [Encontros](https://github.com/GabrielCoruja/garagem-encontros) | Organiza a temporada e as inscrições | Java, Spring Boot | Angular | MySQL |
 
 ## As mensagens
 

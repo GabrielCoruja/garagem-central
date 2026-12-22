@@ -56,7 +56,7 @@ services:
   # ---------- Locadora ----------
   locadora-api:
     <<: *api
-    build: ${LOCADORA:-https://github.com/GabrielCoruja/drive-rental-control.git#main}:backend
+    build: ${LOCADORA:-https://github.com/GabrielCoruja/garagem-locadora.git#main}:backend
     ports: ["3001:3001"]
     environment:
       DB_HOST: mysql
@@ -64,7 +64,7 @@ services:
       DB_PASSWORD: locadora
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
   locadora-tela:
-    build: ${LOCADORA:-https://github.com/GabrielCoruja/drive-rental-control.git#main}:frontend
+    build: ${LOCADORA:-https://github.com/GabrielCoruja/garagem-locadora.git#main}:frontend
     ports: ["8081:80"]
     environment:
       GARAGEM_CONFIG: '{"api":"http://localhost:3001","central":"http://localhost:3000/"}'
@@ -72,7 +72,7 @@ services:
   # ---------- Oficina ----------
   oficina-api:
     <<: *api
-    build: ${OFICINA:-https://github.com/GabrielCoruja/java-spring-ecommerce-api.git#main}:backend
+    build: ${OFICINA:-https://github.com/GabrielCoruja/garagem-oficina.git#main}:backend
     ports: ["3002:3002"]
     environment:
       SPRING_PROFILE: prod
@@ -82,7 +82,7 @@ services:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
       JWT_SECRET: segredo-so-para-rodar-na-sua-maquina
   oficina-tela:
-    build: ${OFICINA:-https://github.com/GabrielCoruja/java-spring-ecommerce-api.git#main}:frontend
+    build: ${OFICINA:-https://github.com/GabrielCoruja/garagem-oficina.git#main}:frontend
     ports: ["8082:80"]
     environment:
       GARAGEM_CONFIG: '{"api":"http://localhost:3002","central":"http://localhost:3000/"}'
@@ -90,7 +90,7 @@ services:
   # ---------- Loja ----------
   loja-api:
     <<: *api
-    build: ${LOJA:-https://github.com/GabrielCoruja/shopping_cart.git#main}:backend
+    build: ${LOJA:-https://github.com/GabrielCoruja/garagem-loja.git#main}:backend
     ports: ["3003:3003"]
     environment:
       SPRING_PROFILE: prod
@@ -99,7 +99,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: loja
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
   loja-tela:
-    build: ${LOJA:-https://github.com/GabrielCoruja/shopping_cart.git#main}:frontend
+    build: ${LOJA:-https://github.com/GabrielCoruja/garagem-loja.git#main}:frontend
     ports: ["8083:80"]
     environment:
       GARAGEM_CONFIG: '{"api":"http://localhost:3003","central":"http://localhost:3000/"}'
@@ -107,7 +107,7 @@ services:
   # ---------- Encontros ----------
   encontros-api:
     <<: *api
-    build: ${ENCONTROS:-https://github.com/GabrielCoruja/cultural-events.git#main}:backend
+    build: ${ENCONTROS:-https://github.com/GabrielCoruja/garagem-encontros.git#main}:backend
     ports: ["3004:3004"]
     environment:
       SPRING_PROFILE: prod
@@ -116,7 +116,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: encontros
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
   encontros-tela:
-    build: ${ENCONTROS:-https://github.com/GabrielCoruja/cultural-events.git#main}:frontend
+    build: ${ENCONTROS:-https://github.com/GabrielCoruja/garagem-encontros.git#main}:frontend
     ports: ["8084:80"]
     environment:
       GARAGEM_CONFIG: '{"api":"http://localhost:3004","central":"http://localhost:3000/"}'
